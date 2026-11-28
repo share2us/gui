@@ -143,6 +143,10 @@ func parseArgs(args []string) (pending []string, quit bool) {
 		return nil, true
 	case "share":
 		return args[1:], false
+	case "quickshare":
+		// Right-click quick share (§ZX): no window, link to the clipboard.
+		runQuickShare(args[1:])
+		return nil, true
 	default:
 		// Treat bare path arguments as a share too (drag-onto-exe, etc.).
 		return args, false

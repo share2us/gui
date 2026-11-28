@@ -13,6 +13,16 @@ Versions are UTC build timestamps (`20260902114433`), not semver.
 
 ## [Unreleased]
 
+### Added
+
+- Right-click quick share: right-click a file or folder, then **s2u ▸ Quick share (public
+  link)** or **Quick share (only me)**. It uploads straight away without opening the app,
+  copies the link to the clipboard and shows a notification. Several files selected together
+  become one batch (all links copied, one notification). A folder is shared as a .zip. A file
+  containing a secret such as a private key or cloud token is refused, not uploaded.
+- The old **Share** entry is now **Open in Share2Us**. On Linux the menu also reaches Nemo
+  (one entry per action) and GNOME Files (right-click ▸ Scripts ▸ s2u).
+
 ## [20261102070928] - 2026-11-02
 
 ### Fixed

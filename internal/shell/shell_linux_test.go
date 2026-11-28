@@ -15,33 +15,50 @@ import (
 func TestLinuxInstallUninstall(t *testing.T) {
 	data := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", data)
+	// A pre-§ZX install: its Nemo file is reused by "Open in Share2Us", the rest replaced.
+	legacy := filepath.Join(data, "nemo", "actions", "share2us-gui.nemo_action")
+	_ = os.MkdirAll(filepath.Dir(legacy), 0o755)
+	_ = os.WriteFile(legacy, []byte("[Nemo Action]\nName=Share with s2u\n"), 0o644)
 
 	if Installed() {
 		t.Fatal("should not be installed in a fresh XDG_DATA_HOME")
 	}
-	if err := Install("/opt/share2us/share2us-gui"); err != nil {
+	const exe = "/opt/share2us/share2us-gui"
+	if err := Install(exe); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
 	if !Installed() {
 		t.Fatal("Installed() should be true after Install")
 	}
 
-	want := []string{
-		filepath.Join(data, "applications", "share2us-gui.desktop"),
-		filepath.Join(data, "kio", "servicemenus", "share2us-gui.desktop"),
-		filepath.Join(data, "nemo", "actions", "share2us-gui.nemo_action"),
+	kde, err := os.ReadFile(filepath.Join(data, "kio", "servicemenus", "share2us-gui.desktop"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, p := range want {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatalf("expected %s: %v", p, err)
+	for _, v := range Verbs {
+		if !strings.Contains(string(kde), "Name="+v.Label) || !strings.Contains(string(kde), `"`+exe+`" `+v.Args+" %F") {
+			t.Errorf("KDE menu lacks %s:\n%s", v.Key, kde)
 		}
-		if !strings.Contains(string(b), "/opt/share2us/share2us-gui") {
-			t.Errorf("%s missing exe path", p)
+		nemo, err := os.ReadFile(nemoActionPath(data, v))
+		if err != nil || !strings.Contains(string(nemo), v.Args+" %F") {
+			t.Errorf("nemo action %s: %v %s", v.Key, err, nemo)
 		}
-		if !strings.Contains(string(b), "share %F") {
-			t.Errorf("%s missing 'share %%F' invocation", p)
+		script := filepath.Join(data, "nautilus", "scripts", "s2u", v.Label)
+		st, err := os.Stat(script)
+		if err != nil || st.Mode().Perm()&0o100 == 0 {
+			t.Errorf("nautilus script %s: %v mode %v", v.Label, err, st)
 		}
+		b, _ := os.ReadFile(script)
+		if !strings.Contains(string(b), v.Args+` "$@"`) {
+			t.Errorf("nautilus script %s = %s", v.Label, b)
+		}
+	}
+	if b, _ := os.ReadFile(legacy); !strings.Contains(string(b), "Open in Share2Us") {
+		t.Errorf("legacy nemo file not replaced: %s", b)
+	}
+	openWith, _ := os.ReadFile(filepath.Join(data, "applications", "share2us-gui.desktop"))
+	if !strings.Contains(string(openWith), "share %F") {
+		t.Errorf("Open With entry = %s", openWith)
 	}
 
 	if err := Uninstall(); err != nil {
@@ -50,9 +67,12 @@ func TestLinuxInstallUninstall(t *testing.T) {
 	if Installed() {
 		t.Fatal("Installed() should be false after Uninstall")
 	}
-	for _, p := range want {
-		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Errorf("%s should be removed", p)
+	for path := range integrationFiles(exe) {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s should be removed", path)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(data, "nautilus", "scripts", "s2u")); !os.IsNotExist(err) {
+		t.Error("the empty nautilus scripts folder should be removed")
 	}
 }
