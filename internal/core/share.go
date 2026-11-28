@@ -39,6 +39,9 @@ type LinkRequest struct {
 	MaxViews     uint64
 	AllowReshare *bool  // Private only: opt into reshare (ADR-024)
 	Note         string // short message shown to viewers on the share page
+	// ZipFolder shares a folder as its .zip, a normal file (quick share, §ZX). Without
+	// it a folder is refused: the server only takes folder shares for device/contact sends.
+	ZipFolder bool
 }
 
 // Result is the outcome of a share.
@@ -57,7 +60,10 @@ func (c *Client) ShareLink(ctx context.Context, req LinkRequest) (Result, error)
 	}
 	defer p.cleanup()
 	if p.isFolder {
-		return Result{}, errors.New("folders can only be shared to a device or contact, not as a link")
+		if !req.ZipFolder {
+			return Result{}, errors.New("folders can only be shared to a device or contact, not as a link")
+		}
+		p.contentClass = clicore.ContentClassForNameAndType(p.name, p.contentType) // "zip"
 	}
 	apiExpiry, noExpiry, err := resolveExpiry(req.Expires, req.Keep)
 	if err != nil {
