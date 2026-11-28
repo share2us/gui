@@ -13,6 +13,8 @@ Versions are UTC build timestamps (`20260902114433`), not semver.
 
 ## [Unreleased]
 
+## [20261128222038] - 2026-11-28
+
 ### Added
 
 - Right-click quick share: right-click a file or folder, then **s2u ▸ Quick share (public
