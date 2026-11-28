@@ -13,6 +13,8 @@ Versions are UTC build timestamps (`20260902114433`), not semver.
 
 ## [Unreleased]
 
+## [20261128224529] - 2026-11-28
+
 ### Added
 
 - Right-click **s2u ▸ Serve on localhost**: serves a folder as a website (its index.html, or a
