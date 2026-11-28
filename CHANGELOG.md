@@ -13,6 +13,8 @@ Versions are UTC build timestamps (`20260902114433`), not semver.
 
 ## [Unreleased]
 
+## [20261128223428] - 2026-11-28
+
 ### Added
 
 - Right-click **s2u ▸ Scan for secrets**: checks a file, or every file in a folder, for keys,
