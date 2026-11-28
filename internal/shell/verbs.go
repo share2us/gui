@@ -17,5 +17,6 @@ var Verbs = []Verb{
 	{Key: "QuickOnlyMe", Label: "Quick share (only me)", Args: "quickshare --only-me"},
 	{Key: "ShareEmail", Label: "Share by email…", Args: "email"},
 	{Key: "Scan", Label: "Scan for secrets", Args: "scan"},
+	{Key: "Serve", Label: "Serve on localhost", Args: "serve"},
 	{Key: "Share", Label: "Open in Share2Us", Args: "share"},
 }

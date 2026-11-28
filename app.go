@@ -33,6 +33,7 @@ import (
 	"github.com/share2us/gui/internal/netprofile"
 	"github.com/share2us/gui/internal/prefs"
 	"github.com/share2us/gui/internal/receiver"
+	"github.com/share2us/gui/internal/localserve"
 	"github.com/share2us/gui/internal/secrets"
 	"github.com/share2us/gui/internal/shell"
 	"github.com/share2us/gui/internal/update"
@@ -50,7 +51,9 @@ type App struct {
 	// pending holds the file/folder paths passed on the command line by the
 	// Explorer "Share" verb (share2us-windows.exe share "<path>" ...).
 	pending []string
-	intent  string // startIntent: "email", "scan" or ""
+	intent  string // startIntent: "email", "scan", "serve" or ""
+	serveMu sync.Mutex
+	served  *localserve.Server // "Serve on localhost" (§ZX), while running
 
 	// chosen records the paths the user actually picked, so a binding cannot be
 	// asked to act on an arbitrary file (§AJ #26).
@@ -356,6 +359,53 @@ func (a *App) PendingPaths() []string { return a.pending }
 
 // StartIntent says which right-click task opened the window: "email", "scan" or "".
 func (a *App) StartIntent() string { return a.intent }
+
+// ServeInfo describes the running local server.
+type ServeInfo struct {
+	URL  string `json:"url"`
+	Path string `json:"path"`
+}
+
+// StartServe serves a chosen path on 127.0.0.1 and opens it in the browser (§ZX "Serve
+// on localhost"). One server at a time; it stops with StopServe or when the app quits.
+func (a *App) StartServe(path string) (ServeInfo, error) {
+	if err := a.chosen.check([]string{path}); err != nil {
+		return ServeInfo{}, err
+	}
+	a.serveMu.Lock()
+	defer a.serveMu.Unlock()
+	if a.served != nil {
+		_ = a.served.Stop()
+		a.served = nil
+	}
+	s, err := localserve.Start(path)
+	if err != nil {
+		return ServeInfo{}, err
+	}
+	a.served = s
+	if a.ctx != nil {
+		wailsRuntime.BrowserOpenURL(a.ctx, s.URL)
+	}
+	return ServeInfo{URL: s.URL, Path: s.Path}, nil
+}
+
+// StopServe stops the local server, if one is running.
+func (a *App) StopServe() error {
+	a.serveMu.Lock()
+	defer a.serveMu.Unlock()
+	err := a.served.Stop()
+	a.served = nil
+	return err
+}
+
+// OpenServed opens the running local server in the browser again.
+func (a *App) OpenServed() {
+	a.serveMu.Lock()
+	defer a.serveMu.Unlock()
+	if a.served != nil && a.ctx != nil {
+		wailsRuntime.BrowserOpenURL(a.ctx, a.served.URL)
+	}
+}
 
 // ScanSecrets scans the chosen paths for credentials, with no upload (§ZX "Scan for
 // secrets"). Findings are redacted; only paths the user picked can be scanned.
