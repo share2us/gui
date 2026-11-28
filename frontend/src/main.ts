@@ -117,9 +117,14 @@ type PendingAgentRequest = { id: string; senderDeviceId: string; senderName: str
 // prompt or a picked file. requestId tracks the last send so its status can be polled.
 type AgentSendUI = { filePath: string; fileName: string; prompt: string; busy: boolean; result: string; error: string; requestId?: string };
 
+type ScanFinding = { path: string; line: number; rule: string; description: string; redacted: string; high: boolean };
+type ScanResult = { files: number; skipped: number; truncated: boolean; findings: ScanFinding[] };
+
 interface AppBackend {
   Status(): Promise<Status>;
   PendingPaths(): Promise<string[]>;
+  StartIntent(): Promise<string>;
+  ScanSecrets(paths: string[]): Promise<ScanResult>;
   PickFiles(): Promise<string[]>;
   Share(req: ShareRequest): Promise<ShareOutcome[]>;
   ListDevices(): Promise<CloudDevice[]>;
@@ -188,11 +193,13 @@ interface AppBackend {
 }
 const backend = (): AppBackend => (window as any).go.main.App;
 
-type View = 'home' | 'share' | 'broadcast';
+type View = 'home' | 'share' | 'broadcast' | 'scan';
 type Dest = 'nearby' | 'broadcast' | 'mydevice' | 'agent' | 'public' | 'private' | 'only-me';
 
 const state = {
   view: 'home' as View,
+  scan: null as { busy: boolean; result: ScanResult | null; error: string } | null, // "Scan for secrets" (§ZX)
+  focusRecipients: false as boolean, // "Share by email…": keep the email field focused across repaints until typed in
   paths: [] as string[],
   status: null as Status | null,
   peers: [] as LanPeer[],
@@ -301,9 +308,14 @@ async function boot() {
     await refreshIncoming();
     state.bc = await backend().BroadcastStats().catch(() => null);
     if (state.bc && !state.bc.active) state.bc = null;
-    // Opened via the Share verb with files -> jump straight to the Share modal.
-    if (state.paths.length) state.view = 'share';
+    // Opened via a right-click verb with files: Open -> the Share modal; "Share by
+    // email…" -> the same with "Only these people" picked and the email field focused;
+    // "Scan for secrets" -> the scan view (§ZX).
+    const intent = state.paths.length ? await backend().StartIntent().catch(() => '') : '';
+    if (state.paths.length) state.view = intent === 'scan' ? 'scan' : 'share';
+    if (intent === 'email') { state.sendMode = 'link'; state.dest = 'private'; state.focusRecipients = true; }
     render();
+    if (intent === 'scan') void runScan();
     setupListeners();
     refreshActivity();
     loadTrusted();
@@ -328,6 +340,7 @@ function render(): void {
   renderSessionBanner();
   if (state.view === 'share') return renderShare();
   if (state.view === 'broadcast') return renderBroadcast();
+  if (state.view === 'scan') return renderScan();
   return renderHome();
 }
 
@@ -1111,6 +1124,64 @@ function renderBroadcast(): void {
     ${buildStrip()}
   </div>`;
   wire();
+}
+
+// "Scan for secrets" (§ZX): scans the right-clicked files with no upload and lists what
+// it found, redacted. The body keeps a minimum height so the result doesn't jump.
+async function runScan(): Promise<void> {
+  state.scan = { busy: true, result: null, error: '' };
+  render();
+  try {
+    state.scan.result = await backend().ScanSecrets(state.paths);
+  } catch (e) {
+    state.scan.error = String(e);
+  } finally {
+    state.scan.busy = false;
+    if (state.view === 'scan') render();
+  }
+}
+
+function renderScan(): void {
+  const sc = state.scan || { busy: true, result: null, error: '' };
+  const names = state.paths.map((p) => p.split(/[\\/]/).pop() || p);
+  const what = names.length === 1 ? escapeHtml(names[0]) : `${names.length} items`;
+  let body: string;
+  if (sc.busy) {
+    body = `<div class="empty">Scanning ${what}…</div>`;
+  } else if (sc.error) {
+    body = `<div class="warn-line" style="color:var(--danger)">Couldn't scan: ${escapeHtml(sc.error)}</div>`;
+  } else {
+    const r = sc.result!;
+    const findings = r.findings || [];
+    const scanned = `${r.files} file${r.files === 1 ? '' : 's'} scanned${r.skipped ? `, ${r.skipped} skipped (binary or too large)` : ''}${r.truncated ? ', stopped at 5,000 files' : ''}.`;
+    if (!findings.length) {
+      body = `<div class="item"><div class="ico">✓</div><div class="line"><b>No secrets found</b> <span class="meta">· ${escapeHtml(scanned)}</span></div></div>`;
+    } else {
+      const high = findings.some((f) => f.high);
+      const rows = findings.map((f) => {
+        const file = f.path.split(/[\\/]/).pop() || f.path;
+        return `<div class="scan-row" title="${escapeHtml(f.path)}">
+          <div><b>${escapeHtml(file)}</b>${f.line ? `<span class="meta">:${f.line}</span>` : ''} · ${escapeHtml(f.description || f.rule)}${f.high ? ' <span class="tag live">blocks quick share</span>' : ''}</div>
+          <div class="mono meta scan-val">${escapeHtml(f.redacted)}</div>
+        </div>`;
+      }).join('');
+      body = `<div class="warn-line">${findings.length} possible secret${findings.length === 1 ? '' : 's'} found. ${high ? 'Quick share refuses these files until the secrets are removed.' : 'None is a known key format, so quick share still allows them; check before sharing.'} <span class="meta">${escapeHtml(scanned)}</span></div>
+        <div class="grp-label" style="margin-top:12px">Findings · <span class="n">${findings.length}</span></div>${rows}`;
+    }
+  }
+  root.innerHTML = `<div class="modal">
+    <header class="modal-head">
+      <div class="brand"><button class="btn-mini" id="scan-back" aria-label="Back" title="Back">←</button> Scan for secrets</div>
+      <div class="head-actions"><button class="btn-mini" id="scan-again" ${sc.busy ? 'disabled' : ''}>Scan again</button></div>
+    </header>
+    <div class="modal-body" style="padding:14px 18px 24px;min-height:180px">
+      <div class="meta" style="margin-bottom:10px">${what} · nothing is uploaded; values are never shown in full.</div>
+      ${body}
+    </div>
+    ${statusStrip()}
+  </div>`;
+  root.querySelector('#scan-back')?.addEventListener('click', () => { state.view = 'home'; render(); });
+  root.querySelector('#scan-again')?.addEventListener('click', () => void runScan());
 }
 
 function connRow(c: BcConn): string {
@@ -2205,7 +2276,11 @@ function wire() {
   on('.dest-opt input, .dest-opt .send-to, .dest-opt .pick-dev, .dest-opt .pick-cloud, .dest-opt .mode, .dest-opt .addr-row', 'click', (e) => e.stopPropagation());
   on('.mode', 'click', (e) => { state.bcAccess = (e.currentTarget as HTMLElement).dataset.bcMode as any; render(); });
   const rc = root.querySelector<HTMLInputElement>('#recipients');
-  rc?.addEventListener('input', () => (state.recipients = rc.value));
+  rc?.addEventListener('input', () => { state.recipients = rc.value; state.focusRecipients = false; });
+  if (rc && state.focusRecipients && (document.activeElement === document.body || !document.activeElement)) {
+    rc.focus();
+    rc.setSelectionRange(rc.value.length, rc.value.length);
+  }
   const nd = root.querySelector<HTMLInputElement>('#net-dest');
   const ndUse = root.querySelector<HTMLButtonElement>('#net-dest-use');
   // Enable the action in place rather than re-rendering: a render on every

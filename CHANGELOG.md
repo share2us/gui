@@ -13,6 +13,14 @@ Versions are UTC build timestamps (`20260902114433`), not semver.
 
 ## [Unreleased]
 
+### Added
+
+- Right-click **s2u ▸ Scan for secrets**: checks a file, or every file in a folder, for keys,
+  tokens and passwords without uploading anything, and lists what it finds with the values
+  hidden. Findings that would stop a quick share are marked.
+- Right-click **s2u ▸ Share by email…**: opens Share2Us ready to share the file with specific
+  people, with the email field selected.
+
 ## [20261128222038] - 2026-11-28
 
 ### Added

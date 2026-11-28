@@ -2177,3 +2177,8 @@ button.files-add:hover { border-color: var(--accent); color: var(--text-1); }
 .btn-mini:disabled { opacity: .5; cursor: default; }
 .btn-mini:disabled:hover { background: var(--accent); }
 .btn-mini.ghost:disabled:hover { background: transparent; border-color: var(--border-strong); }
+
+/* "Scan for secrets" findings (§ZX): file and kind, then the redacted value on its own line. */
+.scan-row { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.06)); font-size: 13px; }
+.scan-row .tag { white-space: nowrap; }
+.scan-val { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -15,5 +15,7 @@ type Verb struct {
 var Verbs = []Verb{
 	{Key: "QuickPublic", Label: "Quick share (public link)", Args: "quickshare --public"},
 	{Key: "QuickOnlyMe", Label: "Quick share (only me)", Args: "quickshare --only-me"},
+	{Key: "ShareEmail", Label: "Share by email…", Args: "email"},
+	{Key: "Scan", Label: "Scan for secrets", Args: "scan"},
 	{Key: "Share", Label: "Open in Share2Us", Args: "share"},
 }
