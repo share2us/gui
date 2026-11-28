@@ -33,6 +33,7 @@ import (
 	"github.com/share2us/gui/internal/netprofile"
 	"github.com/share2us/gui/internal/prefs"
 	"github.com/share2us/gui/internal/receiver"
+	"github.com/share2us/gui/internal/secrets"
 	"github.com/share2us/gui/internal/shell"
 	"github.com/share2us/gui/internal/update"
 
@@ -49,6 +50,7 @@ type App struct {
 	// pending holds the file/folder paths passed on the command line by the
 	// Explorer "Share" verb (share2us-windows.exe share "<path>" ...).
 	pending []string
+	intent  string // startIntent: "email", "scan" or ""
 
 	// chosen records the paths the user actually picked, so a binding cannot be
 	// asked to act on an arbitrary file (§AJ #26).
@@ -113,8 +115,12 @@ const (
 )
 
 // NewApp constructs the app with the paths selected in Explorer (may be empty).
+// startIntent is what the window opens on when started from a right-click verb other
+// than Open (§ZX): "email" (the Share dialog, email field focused) or "scan".
+var startIntent string
+
 func NewApp(pending []string) *App {
-	a := &App{pending: pending}
+	a := &App{pending: pending, intent: startIntent}
 	// The Explorer "Share" verb hands these to us from the OS: the user chose
 	// them in the shell (§AJ #26).
 	a.chosen.allow(pending...)
@@ -347,6 +353,18 @@ func (a *App) SetShellIntegration(on bool) error {
 
 // PendingPaths returns the paths Explorer passed to the Share verb.
 func (a *App) PendingPaths() []string { return a.pending }
+
+// StartIntent says which right-click task opened the window: "email", "scan" or "".
+func (a *App) StartIntent() string { return a.intent }
+
+// ScanSecrets scans the chosen paths for credentials, with no upload (§ZX "Scan for
+// secrets"). Findings are redacted; only paths the user picked can be scanned.
+func (a *App) ScanSecrets(paths []string) (secrets.Result, error) {
+	if err := a.chosen.check(paths); err != nil {
+		return secrets.Result{}, err
+	}
+	return secrets.Scan(paths, false)
+}
 
 // PickFiles opens the native file picker and returns the selected paths (empty if
 // the user cancels). Backs the "Choose files" button so sharing works without

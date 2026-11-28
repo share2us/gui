@@ -143,6 +143,11 @@ func parseArgs(args []string) (pending []string, quit bool) {
 		return nil, true
 	case "share":
 		return args[1:], false
+	case "email", "scan":
+		// Right-click "Share by email…" / "Scan for secrets" (§ZX): the window opens on
+		// that task with the paths.
+		startIntent = args[0]
+		return args[1:], false
 	case "quickshare":
 		// Right-click quick share (§ZX): no window, link to the clipboard.
 		runQuickShare(args[1:])

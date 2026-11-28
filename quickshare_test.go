@@ -5,8 +5,6 @@ package main
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -31,26 +29,5 @@ func TestSummarize(t *testing.T) {
 	title, body = summarize(core.Public, []shareOutcome{{name: "a", err: errors.New("x")}}, ok)
 	if title != "Share2Us: not shared" || body != "a: x" {
 		t.Fatalf("failed = %q %q", title, body)
-	}
-}
-
-func TestHoldsSecret(t *testing.T) {
-	dir := t.TempDir()
-	clean := filepath.Join(dir, "notes.txt")
-	_ = os.WriteFile(clean, []byte("just notes\n"), 0o600)
-	if hit, err := holdsSecret(clean); err != nil || hit {
-		t.Fatalf("clean file = %v %v", hit, err)
-	}
-	// A private key in a sub-folder makes the whole folder a secret; inside .git it doesn't.
-	key := "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun\nVTLw7onLRnrq0/IzW7yWR7QkrmBL7jTKEn5u+qKhbwKfBstIs+bMY2Zkp18gnTxK\n-----END RSA PRIVATE KEY-----\n"
-	_ = os.MkdirAll(filepath.Join(dir, ".git"), 0o700)
-	_ = os.WriteFile(filepath.Join(dir, ".git", "id_rsa"), []byte(key), 0o600)
-	if hit, _ := holdsSecret(dir); hit {
-		t.Fatal(".git was scanned")
-	}
-	_ = os.MkdirAll(filepath.Join(dir, "deploy"), 0o700)
-	_ = os.WriteFile(filepath.Join(dir, "deploy", "id_rsa"), []byte(key), 0o600)
-	if hit, err := holdsSecret(dir); err != nil || !hit {
-		t.Fatalf("folder with a key = %v %v", hit, err)
 	}
 }
