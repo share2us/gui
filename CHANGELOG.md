@@ -13,6 +13,13 @@ Versions are UTC build timestamps (`20260902114433`), not semver.
 
 ## [Unreleased]
 
+### Added
+
+- Right-click **s2u ▸ Serve on localhost**: serves a folder as a website (its index.html, or a
+  file list), or a single file, at a 127.0.0.1 address on this computer only, and opens it in
+  your browser. Other devices can't reach it, and nothing outside the folder can be read. A
+  small window shows the address with Open, Copy and Stop.
+
 ## [20261128223428] - 2026-11-28
 
 ### Added

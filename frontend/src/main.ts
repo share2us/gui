@@ -125,6 +125,9 @@ interface AppBackend {
   PendingPaths(): Promise<string[]>;
   StartIntent(): Promise<string>;
   ScanSecrets(paths: string[]): Promise<ScanResult>;
+  StartServe(path: string): Promise<{ url: string; path: string }>;
+  StopServe(): Promise<void>;
+  OpenServed(): Promise<void>;
   PickFiles(): Promise<string[]>;
   Share(req: ShareRequest): Promise<ShareOutcome[]>;
   ListDevices(): Promise<CloudDevice[]>;
@@ -193,12 +196,13 @@ interface AppBackend {
 }
 const backend = (): AppBackend => (window as any).go.main.App;
 
-type View = 'home' | 'share' | 'broadcast' | 'scan';
+type View = 'home' | 'share' | 'broadcast' | 'scan' | 'serve';
 type Dest = 'nearby' | 'broadcast' | 'mydevice' | 'agent' | 'public' | 'private' | 'only-me';
 
 const state = {
   view: 'home' as View,
   scan: null as { busy: boolean; result: ScanResult | null; error: string } | null, // "Scan for secrets" (§ZX)
+  serve: null as { busy: boolean; url: string; error: string; copied: boolean } | null, // "Serve on localhost" (§ZX)
   focusRecipients: false as boolean, // "Share by email…": keep the email field focused across repaints until typed in
   paths: [] as string[],
   status: null as Status | null,
@@ -312,10 +316,11 @@ async function boot() {
     // email…" -> the same with "Only these people" picked and the email field focused;
     // "Scan for secrets" -> the scan view (§ZX).
     const intent = state.paths.length ? await backend().StartIntent().catch(() => '') : '';
-    if (state.paths.length) state.view = intent === 'scan' ? 'scan' : 'share';
+    if (state.paths.length) state.view = intent === 'scan' ? 'scan' : intent === 'serve' ? 'serve' : 'share';
     if (intent === 'email') { state.sendMode = 'link'; state.dest = 'private'; state.focusRecipients = true; }
     render();
     if (intent === 'scan') void runScan();
+    if (intent === 'serve') void startServe();
     setupListeners();
     refreshActivity();
     loadTrusted();
@@ -341,6 +346,7 @@ function render(): void {
   if (state.view === 'share') return renderShare();
   if (state.view === 'broadcast') return renderBroadcast();
   if (state.view === 'scan') return renderScan();
+  if (state.view === 'serve') return renderServe();
   return renderHome();
 }
 
@@ -1182,6 +1188,67 @@ function renderScan(): void {
   </div>`;
   root.querySelector('#scan-back')?.addEventListener('click', () => { state.view = 'home'; render(); });
   root.querySelector('#scan-again')?.addEventListener('click', () => void runScan());
+}
+
+// "Serve on localhost" (§ZX): this machine only (127.0.0.1), opened in the browser;
+// stops with the Stop button or when the app closes. Fixed layout: only text changes.
+async function startServe(): Promise<void> {
+  state.serve = { busy: true, url: '', error: '', copied: false };
+  render();
+  try {
+    const info = await backend().StartServe(state.paths[0]);
+    state.serve.url = info.url;
+  } catch (e) {
+    state.serve.error = String(e);
+  } finally {
+    state.serve.busy = false;
+    if (state.view === 'serve') render();
+  }
+}
+
+function renderServe(): void {
+  const sv = state.serve || { busy: true, url: '', error: '', copied: false };
+  const name = (state.paths[0] || '').split(/[\\/]/).pop() || state.paths[0] || '';
+  const running = !!sv.url;
+  const status = sv.busy ? 'Starting…' : sv.error ? `Couldn't start: ${escapeHtml(sv.error)}` : running ? 'Serving on this computer only. Other devices can\'t reach it.' : 'Stopped.';
+  root.innerHTML = `<div class="modal">
+    <header class="modal-head">
+      <div class="brand"><button class="btn-mini" id="serve-back" aria-label="Stop and go back" title="Stop and go back">←</button> Serve on localhost</div>
+      <div class="head-actions">${running ? '<span class="tag live">live</span>' : ''}</div>
+    </header>
+    <div class="modal-body" style="padding:14px 18px 24px;min-height:180px">
+      <div class="item"><div class="ico out">🖥</div><div class="line"><b>${escapeHtml(name)}</b></div></div>
+      <div class="serve-url mono" style="margin:12px 0 6px;visibility:${running ? 'visible' : 'hidden'}">${escapeHtml(sv.url || 'http://127.0.0.1:0/')}</div>
+      <div class="meta" style="min-height:2.4em;${sv.error ? 'color:var(--danger)' : ''}">${status}</div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="btn-mini" id="serve-open" ${running ? '' : 'disabled'}>Open in browser</button>
+        <button class="btn-mini" id="serve-copy" ${running ? '' : 'disabled'} style="min-width:92px">${sv.copied ? 'Copied ✓' : 'Copy address'}</button>
+        <button class="btn-mini" id="serve-toggle" style="min-width:70px">${running ? 'Stop' : 'Start'}</button>
+      </div>
+    </div>
+    ${statusStrip()}
+  </div>`;
+  root.querySelector('#serve-back')?.addEventListener('click', async () => {
+    if (running) await backend().StopServe().catch(() => {}); // nothing keeps serving unseen
+    state.serve = null;
+    state.view = 'home';
+    render();
+  });
+  root.querySelector('#serve-open')?.addEventListener('click', () => void backend().OpenServed());
+  root.querySelector('#serve-copy')?.addEventListener('click', async () => {
+    try { await (window as any).runtime.ClipboardSetText(sv.url); } catch { await navigator.clipboard?.writeText(sv.url).catch(() => {}); }
+    sv.copied = true; render();
+    setTimeout(() => { if (state.serve) { state.serve.copied = false; if (state.view === 'serve') render(); } }, 1500);
+  });
+  root.querySelector('#serve-toggle')?.addEventListener('click', async () => {
+    if (running) {
+      await backend().StopServe().catch(() => {});
+      state.serve = { busy: false, url: '', error: '', copied: false };
+      render();
+    } else {
+      void startServe();
+    }
+  });
 }
 
 function connRow(c: BcConn): string {
