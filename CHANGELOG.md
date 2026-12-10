@@ -13,6 +13,8 @@ Versions are UTC build timestamps (`20260902114433`), not semver.
 
 ## [Unreleased]
 
+## [20261210083408] - 2026-12-10
+
 ### Changed
 
 - Updated the libraries the app is built with, including its networking, cryptography and built-in web-server components, to their latest security releases. Nothing changes in how the app looks or works.
