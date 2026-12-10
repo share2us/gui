@@ -252,7 +252,13 @@ jobs:
           mkdir -p store-bin
           cp build/bin/share2us-gui.exe store-bin/share2us-gui.exe
           if curl -fsSL -o cli.zip https://github.com/share2us/cli/releases/latest/download/share2us_windows_amd64.zip; then
-            unzip -o cli.zip -d dist && mv -f dist/share2us.exe dist/s2u.exe
+            # Git Bash on the Windows runner has no `unzip` (the image dropped it between two runs on
+            # 2026-12-10, and the failure inside an && chain slipped past `set -e`, so the MSIX step later
+            # reported a missing s2u.exe). PowerShell's Expand-Archive is always on a Windows runner, and each
+            # command below is its own statement so a failure stops the step.
+            powershell -NoProfile -Command "Expand-Archive -Force -Path cli.zip -DestinationPath dist"
+            mv -f dist/share2us.exe dist/s2u.exe
+            test -f dist/s2u.exe
           else
             echo "CLI release unavailable; installer will ship GUI-only"
           fi
